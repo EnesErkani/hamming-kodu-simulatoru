@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hamming Error-Correcting Simulator</title>
+    <style>
+        :root {
+            --bg-color: #0f172a; --panel-bg: #1e293b; --text-main: #f8fafc;
+            --text-muted: #94a3b8; --accent: #3b82f6; --accent-hover: #2563eb;
+            --success: #10b981; --error: #ef4444; --border: #334155;
+        }
+
+        body { font-family: 'Inter', 'Segoe UI', sans-serif; background-color: var(--bg-color); color: var(--text-main); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .simulator-card { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 12px; padding: 30px; width: 100%; max-width: 700px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); }
+        .header-title { text-align: center; margin-bottom: 30px; font-size: 1.5rem; letter-spacing: 1px; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted); font-weight: 500; }
+        input[type="text"], select { width: 100%; padding: 12px; background-color: #0f172a; border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; font-size: 1rem; box-sizing: border-box; transition: border-color 0.3s; }
+        input:focus, select:focus { outline: none; border-color: var(--accent); }
+        button.btn-primary { width: 100%; padding: 14px; background-color: var(--accent); color: white; border: none; border-radius: 6px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: 0.3s; margin-top: 10px; }
+        button.btn-primary:hover { background-color: var(--accent-hover); }
+
+        /* --- İNTERAKTİF BİT KUTULARI --- */
+        .interactive-memory { margin-top: 25px; padding: 20px; background-color: rgba(15, 23, 42, 0.8); border-radius: 8px; border: 1px solid var(--border); display: none; }
+        .interactive-memory h3 { margin-top: 0; font-size: 1.1rem; color: var(--text-muted); text-align: center; }
+        .bit-container { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 15px; }
+        
+        .bit-box {
+            background-color: #334155; border: 2px solid #475569; color: white;
+            font-family: 'Courier New', monospace; font-size: 1.5rem; font-weight: bold;
+            width: 45px; height: 50px; border-radius: 6px; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: all 0.2s; position: relative;
+        }
+        .bit-box:hover { background-color: var(--accent); border-color: var(--accent-hover); transform: translateY(-2px); }
+        .bit-box.flipped { background-color: var(--error) !important; border-color: #b91c1c !important; animation: shake 0.4s; }
+        .bit-index { font-size: 0.6rem; color: #cbd5e1; position: absolute; bottom: -18px; font-family: sans-serif; }
+
+        .result-container { margin-top: 30px; padding: 20px; background-color: rgba(15, 23, 42, 0.6); border-radius: 8px; border-left: 4px solid var(--accent); display: none; }
+        .result-container.success { border-left-color: var(--success); }
+        .result-container.error { border-left-color: var(--error); }
+        .data-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px dashed var(--border); }
+        .data-row:last-child { border-bottom: none; }
+        .monospace { font-family: 'Courier New', monospace; letter-spacing: 2px; font-size: 1.1rem; background: #000; padding: 4px 8px; border-radius: 4px; }
+        .corrected { color: var(--success); font-weight: bold; }
+        .status-alert { margin: 15px 0; padding: 12px; border-radius: 6px; font-weight: 500; }
+        .success-alert { background-color: rgba(16, 185, 129, 0.1); color: var(--success); border: 1px solid var(--success); }
+        .error-alert { background-color: rgba(239, 68, 68, 0.1); color: var(--error); border: 1px solid var(--error); }
+
+        .bit-box.parity { border-color: #f59e0b; }
+        .legend { margin: 30px 0 0; font-size: 0.8rem; color: var(--text-muted); text-align: center; }
+        .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin: 0 4px 0 10px; background: #334155; border: 2px solid #475569; }
+        .parity-swatch { border-color: #f59e0b; }
+        .btn-secondary { display: none; margin: 15px auto 0; padding: 8px 16px; background: transparent; color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+        .btn-secondary:hover { color: var(--text-main); border-color: var(--text-muted); }
+
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            50% { transform: translateX(4px); }
+            75% { transform: translateX(-4px); }
+            100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="simulator-card">
+    <div class="header-title">Hamming Code Simülatörü</div>
+    
+    <form id="simulatorForm">
+        <div class="form-group">
+            <label for="bitLength">Veri Formatı Seçin:</label>
+            <select id="bitLength">
+                <option value="8">8-Bit Data</option>
+                <option value="16">16-Bit Data</option>
+                <option value="32">32-Bit Data</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="dataInput">Belleğe Yazılacak Veri (Binary):</label>
+            <input type="text" id="dataInput" placeholder="" required autocomplete="off">
+        </div>
+
+        <button type="submit" class="btn-primary">Veriyi Belleğe Yaz (Encode)</button>
+    </form>
+
+    <div id="memoryBlock" class="interactive-memory">
+        <h3>Bellek Okuma Simülasyonu<br><small style="font-size: 0.8rem; color:#94a3b8;">Hata eklemek için bir bite tıklayın. Birden fazla bit bozabilirsiniz.</small></h3>
+        <div id="bitContainer" class="bit-container"></div>
+        <p class="legend"><span class="swatch parity-swatch"></span> Parite bitleri (P0 ve 2'nin kuvveti olan konumlar) <span class="swatch data-swatch"></span> Veri bitleri</p>
+        <button type="button" id="resetBtn" class="btn-secondary">Hataları temizle</button>
+    </div>
+
+    <div id="resultBox" class="result-container"></div>
+</div>
+
+<script>
+    // --- GİRDİ DOĞRULAMA ---
+    const bitLengthSelect = document.getElementById('bitLength');
+    const dataInput = document.getElementById('dataInput');
+
+    function updateInputRestrictions() {
+        const selectedLength = bitLengthSelect.value;
+        dataInput.maxLength = selectedLength;
+        dataInput.minLength = selectedLength;
+        dataInput.pattern = `[01]{${selectedLength}}`;
+        dataInput.placeholder = `Tam olarak ${selectedLength} adet 1 veya 0 girin...`;
+        dataInput.value = ''; 
+    }
+    updateInputRestrictions();
+    bitLengthSelect.addEventListener('change', updateInputRestrictions);
+
+    // --- BİT MOTORU ---
+    function isPowerOfTwo(n) { return (n !== 0) && ((n & (n - 1)) === 0); }
+    function calculateHammingBits(dataLength) { let r = 0; while (Math.pow(2, r) < dataLength + r + 1) { r++; } return r; }
+
+    // Konum 0: tüm bitlerin genel paritesi (SEC-DED için).
+    // Konum 1..n: klasik Hamming düzeni, 2'nin kuvveti olan konumlar parite bitleri.
+    function encodeHamming(data) {
+        let dataArray = data.split('').reverse();
+        let r = calculateHammingBits(dataArray.length);
+        let n = dataArray.length + r;
+        let encoded = new Array(n + 1).fill(0);
+        let j = 0;
+        for (let i = 1; i <= n; i++) {
+            if (!isPowerOfTwo(i)) { encoded[i] = parseInt(dataArray[j]); j++; }
+        }
+        for (let i = 0; i < r; i++) {
+            let parityPos = Math.pow(2, i);
+            let parityValue = 0;
+            for (let k = 1; k <= n; k++) {
+                if (k !== parityPos && (k & parityPos) === parityPos) { parityValue ^= encoded[k]; }
+            }
+            encoded[parityPos] = parityValue;
+        }
+        encoded[0] = overallParity(encoded, 1);
+        return encoded;
+    }
+
+    function overallParity(arr, start) {
+        let p = 0;
+        for (let k = start; k < arr.length; k++) { p ^= arr[k]; }
+        return p;
+    }
+
+    function detectSyndrome(received) {
+        let n = received.length - 1;
+        let syndrome = 0;
+        for (let parityPos = 1; parityPos <= n; parityPos *= 2) {
+            let parityValue = 0;
+            for (let k = 1; k <= n; k++) {
+                if ((k & parityPos) === parityPos) { parityValue ^= received[k]; }
+            }
+            if (parityValue === 1) { syndrome += parityPos; }
+        }
+        return syndrome;
+    }
+
+    // Sendrom ve genel parite birlikte yorumlanır:
+    // sendrom 0, parite 0  -> hata yok
+    // parite 1             -> tek bit hatası (sendrom 0 ise hata P0'da), düzeltilebilir
+    // sendrom != 0, parite 0 -> çift bit hatası, tespit edilir ama düzeltilemez
+    function analyze(received) {
+        let n = received.length - 1;
+        let syndrome = detectSyndrome(received);
+        let parity = overallParity(received, 0);
+        if (syndrome === 0 && parity === 0) return { type: 'none', syndrome };
+        if (parity === 1 && syndrome === 0) return { type: 'single', syndrome, position: 0 };
+        if (parity === 1 && syndrome <= n) return { type: 'single', syndrome, position: syndrome };
+        if (parity === 0) return { type: 'double', syndrome };
+        return { type: 'multi', syndrome };
+    }
+
+    function extractData(arr) {
+        let bits = [];
+        for (let i = 1; i < arr.length; i++) {
+            if (!isPowerOfTwo(i)) bits.push(arr[i]);
+        }
+        return bits.reverse().join('');
+    }
+
+    function codeString(arr) { return arr.slice().reverse().join(''); }
+
+    // --- SİMÜLASYON DURUM YÖNETİMİ ---
+    let originalEncodedArray = [];
+    let currentMemoryArray = [];
+
+    document.getElementById('simulatorForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const inputVal = document.getElementById('dataInput').value;
+        originalEncodedArray = encodeHamming(inputVal);
+        currentMemoryArray = [...originalEncodedArray];
+        document.getElementById('memoryBlock').style.display = 'block';
+        renderMemoryBits();
+        updateSimulationUI();
+    });
+
+    function resetMemory() {
+        currentMemoryArray = [...originalEncodedArray];
+        renderMemoryBits();
+        updateSimulationUI();
+    }
+    document.getElementById('resetBtn').addEventListener('click', resetMemory);
+
+    // Bitleri MSB'den LSB'ye tıklanabilir kutular olarak çizer
+    function renderMemoryBits() {
+        const container = document.getElementById('bitContainer');
+        container.innerHTML = '';
+        for (let i = currentMemoryArray.length - 1; i >= 0; i--) {
+            let btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bit-box';
+            if (i === 0 || isPowerOfTwo(i)) btn.classList.add('parity');
+            if (currentMemoryArray[i] !== originalEncodedArray[i]) btn.classList.add('flipped');
+            btn.innerText = currentMemoryArray[i];
+            btn.setAttribute('aria-label', (i === 0 ? 'Genel parite biti P0' : `Bit ${i}`) + `, değer ${currentMemoryArray[i]}. Tersine çevirmek için tıklayın.`);
+
+            let indexLabel = document.createElement('span');
+            indexLabel.className = 'bit-index';
+            indexLabel.innerText = i === 0 ? 'P0' : `B${i}`;
+            btn.appendChild(indexLabel);
+
+            btn.addEventListener('click', function() {
+                currentMemoryArray[i] = currentMemoryArray[i] === 1 ? 0 : 1;
+                renderMemoryBits();
+                updateSimulationUI();
+            });
+            container.appendChild(btn);
+        }
+    }
+
+    function row(label, value, cls) {
+        return `<div class='data-row'><span>${label}</span> <span class='monospace ${cls || ''}'>${value}</span></div>`;
+    }
+
+    function updateSimulationUI() {
+        const resultBox = document.getElementById('resultBox');
+        const result = analyze(currentMemoryArray);
+        const flips = currentMemoryArray.filter((b, i) => b !== originalEncodedArray[i]).length;
+        document.getElementById('resetBtn').style.display = flips ? 'block' : 'none';
+
+        let html = row('Orijinal Bellek Yazımı:', codeString(originalEncodedArray));
+        html += row('Anlık Bellek Okuması:', codeString(currentMemoryArray));
+        html += row('Sendrom / Genel Parite:', `${result.syndrome} / ${overallParity(currentMemoryArray, 0)}`);
+
+        resultBox.className = 'result-container';
+        resultBox.style.display = 'block';
+
+        if (result.type === 'none') {
+            resultBox.classList.add('success');
+            html += `<div class='status-alert success-alert'>✓ Sistem Durumu: Sendrom 0, genel parite 0. Bellek kusursuz okunuyor.</div>`;
+            html += row('Data Out:', extractData(currentMemoryArray), 'corrected');
+        } else if (result.type === 'single') {
+            let corrected = [...currentMemoryArray];
+            corrected[result.position] ^= 1;
+            resultBox.classList.add('success');
+            const where = result.position === 0 ? 'genel parite biti P0' : `${result.position}. bit`;
+            html += `<div class='status-alert error-alert'>⚠ Error Signal: Tek bit hatası, hatalı bit <strong>${where}</strong>. Corrector biti düzeltti.</div>`;
+            html += row('Corrector Sonrası Kod:', codeString(corrected), 'corrected');
+            html += row('Data Out:', extractData(corrected), 'corrected');
+        } else {
+            resultBox.classList.add('error');
+            const msg = result.type === 'double'
+                ? 'Çift bit hatası tespit edildi: sendrom sıfır değil ama genel parite tutuyor.'
+                : 'Birden fazla bit hatası tespit edildi: sendrom geçerli bir bit konumu göstermiyor.';
+            html += `<div class='status-alert error-alert'>✖ ${msg} Hamming SEC-DED bu hatayı <strong>düzeltemez</strong>, veri güvenilir değil.</div>`;
+        }
+        resultBox.innerHTML = html;
+    }
+</script>
+
+</body>
+</html>
